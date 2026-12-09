@@ -73,6 +73,16 @@ class HttpTests(CatalogCase):
         status, _, _ = self.request("GET", "/v1/audit?after=1&after=2", PUBLISH_TOKEN)
         self.assertEqual(status, 400)
 
+    def test_coverage_report_reads_the_live_generation(self):
+        query, expected = nonempty_example()
+        body = {"requests": [{"query": query}]}
+        status, _, report = self.request("POST", "/v1/coverage", EDIT_TOKEN, body)
+        self.assertEqual(status, 200)
+        self.assertEqual(report["generation"], self.generation)
+        self.assertEqual(report["requests"][0]["slate"][0]["id"], expected)
+        self.assertEqual(self.request("POST", "/v1/coverage", VIEW_TOKEN, body)[0], 403)
+        self.assertEqual(self.request("GET", "/v1/coverage", EDIT_TOKEN)[0], 404)
+
 
 class CliTests(CatalogCase):
     def run_cli(self, *args, input_json=None):
@@ -97,3 +107,14 @@ class CliTests(CatalogCase):
         denied = self.run_cli("--role", "viewer", "audit")
         self.assertEqual(denied.returncode, 2)
         self.assertIn("error", json.loads(denied.stderr))
+
+    def test_cli_coverage_reads_requests_from_a_file(self):
+        self.seed()
+        query, expected = nonempty_example()
+        path = self.database.parent / "coverage.json"
+        path.write_text(json.dumps({"requests": [{"query": query}]}))
+        result = self.run_cli("--role", "editor", "coverage", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["requests"][0]["slate"][0]["id"], expected)
+        self.assertEqual(report["generation"], self.catalog.status()["generation"])

@@ -17,8 +17,15 @@
 | POST | /v1/publish | revision、expected_generation、可选校验字段 |
 | POST | /v1/rollback | expected_generation、target_generation |
 | POST | /v1/operate | command、payload、expected_generation |
+| POST | /v1/coverage | requests 数组（每项 query 与可选 actor），按当前发布回读覆盖复盘 |
 | GET | /v1/audit | after |
 | GET | /v1/measurements | generation |
 
 变更请求需指定 Idempotency-Key。同账号使用相同键重放内容会读回原结果。换内容须换键。
 输入错误、未授权、版本冲突分别返回 400、401/403、409。错误响应带 error 和 message。
+
+`/v1/coverage` 是只读的批量复盘，需要 `preview` 权限（editor 及以上），最多两千个请求。
+响应带当前 `generation`、`revision` 和 `snapshot`，与同一版本的 `/v1/search` 一致。
+每条请求回读片单 `slate`、`covered`、`missing`，并把缺失分为
+`missing_unscheduled`（片单没排进）和 `missing_no_candidates`（连可排片段都没有）两种口径；
+`summary.topics_report` 给出每个难点的汇总计数与是否可排。晚到记录留在草稿，不会改写已发复盘。

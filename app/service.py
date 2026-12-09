@@ -1,4 +1,4 @@
-from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases
+from app import coverage, deltas, feedback, inventory, journal, observability, policies, release_checks, releases
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
@@ -70,6 +70,11 @@ class CatalogService:
         actor.require("audit")
         with self.store.transaction() as db:
             return observability.measurements(db, generation)
+
+    def coverage(self, actor, payload):
+        actor.require("preview")
+        with self.store.transaction() as db:
+            return coverage.report(db, actor, payload)
 
     def add_feedback(self, actor, payload):
         actor.require("feedback")

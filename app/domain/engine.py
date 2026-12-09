@@ -12,6 +12,41 @@ class Pick:
     matched: frozenset[str]
 
 
+@dataclass(frozen=True)
+class Prepared:
+    """A published snapshot parsed once so many queries can share it."""
+    segments: tuple[tuple[Segment, bool], ...]
+    viewings: tuple[tuple[str, str, int], ...]
+    rejected: int
+
+
+def prepare(records, policy):
+    policy_fields(policy)
+    segments = []
+    viewings = []
+    rejected = 0
+    for record in records:
+        if record.get("kind") == "viewing":
+            if (record.get("actor") is not None
+                    and type(record.get("percent")) is int and record["percent"] >= 90
+                    and isinstance(record.get("segment"), str)
+                    and type(record.get("segment_revision")) is int):
+                viewings.append((record["actor"], record["segment"], record["segment_revision"]))
+            continue
+        if record.get("kind") != "segment":
+            continue
+        approved = record.get("state") == "approved"
+        try:
+            segment = Segment.parse(record, policy)
+        except ValueError:
+            # The live path only quarantines malformed rows that are otherwise eligible.
+            if approved:
+                rejected += 1
+            continue
+        segments.append((segment, approved))
+    return Prepared(tuple(segments), tuple(viewings), rejected)
+
+
 def slate_score(choices, budget, policy):
     runtime = sum(pick.segment.duration for pick in choices)
     if runtime > budget:
@@ -38,8 +73,7 @@ def best_slate(picks, budget, limit, policy):
     return list(best)
 
 
-def evaluate(query, records, policy, context):
-    policy_fields(policy)
+def query_fields(query, policy):
     search_terms = words(query.get("text", ""))
     day = integer(query.get("day", policy["as_of"]), "study day")
     budget = integer(query.get("budget_seconds", 360), "budget seconds", 30, 1800)
@@ -47,21 +81,20 @@ def evaluate(query, records, policy, context):
     done = frozenset(labels(query.get("completed_modules", []), "completed module"))
     if done - set(policy["modules"]):
         raise ValueError("unknown completed module")
+    return search_terms, day, budget, limit, done
+
+
+def evaluate(query, records, policy, context, prepared=None):
+    policy_fields(policy)
+    prepared = prepare(records, policy) if prepared is None else prepared
+    search_terms, day, budget, limit, done = query_fields(query, policy)
     if not search_terms:
         return {"items": [], "status": "need_question", "used_seconds": 0}
-    viewed = {(record.get("segment"), record.get("segment_revision")) for record in records
-              if record.get("kind") == "viewing" and record.get("actor") == context["actor"]
-              and type(record.get("percent")) is int and record["percent"] >= 90
-              and isinstance(record.get("segment"), str) and type(record.get("segment_revision")) is int}
+    viewed = {(segment, revision) for actor, segment, revision in prepared.viewings
+              if actor == context["actor"]}
     candidates = []
-    rejected = 0
-    for record in records:
-        if record.get("kind") != "segment" or record.get("state") != "approved":
-            continue
-        try:
-            segment = Segment.parse(record, policy)
-        except ValueError:
-            rejected += 1
+    for segment, approved in prepared.segments:
+        if not approved:
             continue
         if segment.day > day or segment.requirements - done or segment.duration > budget:
             continue
@@ -78,5 +111,5 @@ def evaluate(query, records, policy, context):
     picks = best_slate(capped, budget, limit, policy)
     items = [pick.segment.display(pick.score, pick.matched) for pick in picks]
     return {"items": items, "status": "scheduled" if items else "no_eligible_segments", "budget_seconds": budget,
-            "used_seconds": sum(item["duration_seconds"] for item in items), "quarantined": rejected,
+            "used_seconds": sum(item["duration_seconds"] for item in items), "quarantined": prepared.rejected,
             "candidate_pool": len(capped), "coverage": sorted({item["topic"] for item in items})}

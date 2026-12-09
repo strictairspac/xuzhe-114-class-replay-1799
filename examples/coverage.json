@@ -1,0 +1,32 @@
+{
+  "requests": [
+    {
+      "query": {
+        "text": "pivot filter",
+        "budget_seconds": 360,
+        "completed_modules": [
+          "sheets-basics"
+        ],
+        "day": 30
+      }
+    },
+    {
+      "query": {
+        "text": "headings",
+        "budget_seconds": 360,
+        "completed_modules": [],
+        "day": 30
+      }
+    },
+    {
+      "query": {
+        "text": "pivot filter",
+        "budget_seconds": 100,
+        "completed_modules": [
+          "sheets-basics"
+        ],
+        "day": 30
+      }
+    }
+  ]
+}

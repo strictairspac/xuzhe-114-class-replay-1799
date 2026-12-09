@@ -15,12 +15,12 @@ def context_for(actor, current, query):
     return context
 
 
-def execute(query, rows, policy, context):
+def execute(query, rows, policy, context, prepared=None):
     query = object_value(query, "query")
     if sum(len(str(key)) for key in query) > 1500 or len(dump(query).encode("utf-8")) > 16000:
         raise BusinessError("Query exceeds its size limit")
     try:
-        result = object_value(evaluate(query, rows, policy, context), "result")
+        result = object_value(evaluate(query, rows, policy, context, prepared), "result")
         items = result.get("items")
         if not isinstance(items, list) or any(not isinstance(item, dict) or
              not isinstance(item.get("id"), str) or not item["id"] for item in items):
