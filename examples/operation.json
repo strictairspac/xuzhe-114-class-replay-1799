@@ -1,0 +1,9 @@
+{
+  "command": "flag_correction",
+  "payload": {
+    "segment_id": "RV-310",
+    "segment_revision": 1,
+    "citation": "Handout 11 page 3 selection disagrees with the screen"
+  },
+  "expected_generation": 1
+}
